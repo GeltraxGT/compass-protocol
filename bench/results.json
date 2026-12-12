@@ -1,0 +1,254 @@
+{
+  "generated_by": "bin/compass bench",
+  "label": "Simulation benchmark: synthetic seeded terrains, not a real network measurement.",
+  "scenarios": {
+    "height": 40,
+    "label": "Compass Protocol benchmark (seeded simulation, synthetic terrains; not a real network)",
+    "scenario_names": [
+      "known_static",
+      "unknown_destination",
+      "shifting_gradient",
+      "declination_15",
+      "declination_30",
+      "declination_60",
+      "local_minima_many",
+      "noisy_signal"
+    ],
+    "scenarios": {
+      "declination_15": {
+        "description": "Compass bearing rotated 15 degrees (systematic bias), escape off, against a clean compass and the addressed reference.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 0.8836808208053462,
+            "mean_steps": 21.55,
+            "n": 20,
+            "success_rate": 0.7,
+            "trapped_rate": 0.3
+          },
+          "compass_clean": {
+            "mean_regret": 0.7702691401264324,
+            "mean_steps": 21.05,
+            "n": 20,
+            "success_rate": 0.75,
+            "trapped_rate": 0.25
+          }
+        }
+      },
+      "declination_30": {
+        "description": "Compass bearing rotated 30 degrees (systematic bias), escape off, against a clean compass and the addressed reference.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 1.1254878630199152,
+            "mean_steps": 23.45,
+            "n": 20,
+            "success_rate": 0.7,
+            "trapped_rate": 0.3
+          },
+          "compass_clean": {
+            "mean_regret": 0.7702691401264324,
+            "mean_steps": 21.05,
+            "n": 20,
+            "success_rate": 0.75,
+            "trapped_rate": 0.25
+          }
+        }
+      },
+      "declination_60": {
+        "description": "Compass bearing rotated 60 degrees (systematic bias), escape off, against a clean compass and the addressed reference.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 0.37942879623779124,
+            "mean_steps": 47.75,
+            "n": 20,
+            "success_rate": 0.8,
+            "trapped_rate": 0.2
+          },
+          "compass_clean": {
+            "mean_regret": 0.7702691401264324,
+            "mean_steps": 21.05,
+            "n": 20,
+            "success_rate": 0.75,
+            "trapped_rate": 0.25
+          }
+        }
+      },
+      "known_static": {
+        "description": "Addressed knows the exact destination; compass (escape on) follows the signal. Addressed should win.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 0.00027546462875740476,
+            "mean_steps": 33.25,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          }
+        }
+      },
+      "local_minima_many": {
+        "description": "14 wells: many local-minimum traps. Compass escape on vs off; addressed exact as reference.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 20.9,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass_escape": {
+            "mean_regret": 0.019689486461988003,
+            "mean_steps": 34.0,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass_no_escape": {
+            "mean_regret": 0.8151808670642534,
+            "mean_steps": 21.1,
+            "n": 20,
+            "success_rate": 0.6,
+            "trapped_rate": 0.4
+          }
+        }
+      },
+      "noisy_signal": {
+        "description": "Compass readings carry Gaussian noise (sigma 0.4 signal units), escape off, against a clean compass and the addressed reference.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 0.0,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 5.798931925505004,
+            "mean_steps": 20.0,
+            "n": 20,
+            "success_rate": 0.5,
+            "trapped_rate": 0.5
+          },
+          "compass_clean": {
+            "mean_regret": 0.7702691401264324,
+            "mean_steps": 21.05,
+            "n": 20,
+            "success_rate": 0.75,
+            "trapped_rate": 0.25
+          }
+        }
+      },
+      "shifting_gradient": {
+        "description": "Global well moves after 6 steps. Compass re-reads the signal; addressed goes to the old cell.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 37.01853595505739,
+            "mean_steps": 21.75,
+            "n": 20,
+            "success_rate": 0.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 0.002856796175197118,
+            "mean_steps": 32.25,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          }
+        }
+      },
+      "unknown_destination": {
+        "description": "Addressed is handed a wrong/stale address offset from the true minimum; compass unchanged.",
+        "routers": {
+          "addressed": {
+            "mean_regret": 31.635247871207362,
+            "mean_steps": 13.3,
+            "n": 20,
+            "success_rate": 0.0,
+            "trapped_rate": 0.0
+          },
+          "compass": {
+            "mean_regret": 0.00027546462875740476,
+            "mean_steps": 33.25,
+            "n": 20,
+            "success_rate": 1.0,
+            "trapped_rate": 0.0
+          }
+        }
+      }
+    },
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "simulation": true,
+    "width": 40
+  },
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "simulation": true
+}
