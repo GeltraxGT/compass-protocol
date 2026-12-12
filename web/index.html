@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compass Protocol — direction, not destination (simulation)</title>
+<meta name="description" content="In-browser simulation of gradient-following routing: declination, local-minima traps, shifting gradients, and an addressed-routing baseline.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-header">
+  <p class="eyebrow">Compass Protocol · research example</p>
+  <h1>Direction, not destination</h1>
+  <p class="lede">
+    A router that never learns where the destination is. It only reads a signal
+    (latency, cost, freshness — lower is better), estimates the downhill bearing,
+    and steps that way. Magnetic declination biases every bearing; local minima
+    are traps where every neighbour looks worse.
+  </p>
+  <p class="sim-label" role="note">
+    <strong>In-browser simulation.</strong> Everything on this page is computed
+    locally in your browser from a seeded synthetic terrain. No network, no real
+    traffic, no measured data. The JavaScript mirrors the Python core rules at a
+    smaller scale; it is <strong>not byte-identical</strong> to the core, and its
+    numbers will not match the benchmark exactly.
+  </p>
+</header>
+
+<main>
+  <div id="loading" class="loading" role="status" aria-live="polite">
+    <p>Loading simulation…</p>
+  </div>
+  <noscript>
+    <p class="noscript">This simulation needs JavaScript. The terrain, needle and
+    route are all computed in your browser; nothing is sent anywhere.</p>
+  </noscript>
+
+  <section class="stage" aria-labelledby="stage-heading">
+    <h2 id="stage-heading" class="visually-hidden">Terrain, route and compass needle</h2>
+
+    <figure class="terrain-figure">
+      <canvas id="terrain" width="720" height="720" role="img"
+        aria-label="Terrain heatmap. Darker cells have lower signal value. Markers: S is the start, G is the global minimum, O is the old global minimum after a shift, small dots are local minima. The solid line is the compass route; the dashed line is the addressed route.">
+        Terrain heatmap canvas. Your browser does not support canvas; the counters
+        below still describe the route in words.
+      </canvas>
+      <figcaption>
+        <ul class="legend">
+          <li><span class="swatch swatch-low" aria-hidden="true"></span> low signal (better)</li>
+          <li><span class="swatch swatch-high" aria-hidden="true"></span> high signal (worse)</li>
+          <li><strong>S</strong> start</li>
+          <li><strong>G</strong> global minimum</li>
+          <li><strong>O</strong> old global minimum (after a shift)</li>
+          <li><span aria-hidden="true">•</span> local minimum (trap)</li>
+          <li><span class="line-sample line-solid" aria-hidden="true"></span> compass route (solid)</li>
+          <li><span class="line-sample line-dashed" aria-hidden="true"></span> addressed route (dashed)</li>
+        </ul>
+      </figcaption>
+    </figure>
+
+    <div class="side">
+      <figure class="needle-figure">
+        <canvas id="needle" width="240" height="240" role="img"
+          aria-label="Compass needle dial. The solid arrow labelled T is the true downhill bearing; the dashed arrow labelled P is the perceived bearing after declination rotates it.">
+          Compass needle canvas. The bearing readouts below give the same
+          information in words.
+        </canvas>
+        <figcaption>
+          <strong>T</strong> true downhill bearing (solid arrow) ·
+          <strong>P</strong> perceived bearing after declination (dashed arrow).
+          The gap between them is the declination you set.
+        </figcaption>
+      </figure>
+
+      <div class="readouts" aria-label="Bearing readouts">
+        <p>True bearing: <strong id="true-bearing">—</strong></p>
+        <p>Perceived bearing: <strong id="perceived-bearing">—</strong></p>
+        <p>Declination applied: <strong id="declination-readout">0°</strong></p>
+      </div>
+
+      <div class="counters" aria-label="Route counters">
+        <div class="counter-card" id="compass-counters">
+          <h3>Compass router</h3>
+          <dl>
+            <div><dt>Steps</dt><dd id="compass-steps">0</dd></div>
+            <div><dt>Status</dt><dd id="compass-status">Not started</dd></div>
+            <div><dt>Final value</dt><dd id="compass-final">—</dd></div>
+            <div><dt>Global value</dt><dd id="compass-global">—</dd></div>
+            <div><dt>Regret (final − global)</dt><dd id="compass-regret">—</dd></div>
+            <div><dt>Escapes used</dt><dd id="compass-escapes">0</dd></div>
+          </dl>
+        </div>
+        <div class="counter-card" id="addressed-counters">
+          <h3>Addressed router (baseline)</h3>
+          <dl>
+            <div><dt>Steps</dt><dd id="addressed-steps">0</dd></div>
+            <div><dt>Status</dt><dd id="addressed-status">Not started</dd></div>
+            <div><dt>Final value</dt><dd id="addressed-final">—</dd></div>
+            <div><dt>Global value</dt><dd id="addressed-global">—</dd></div>
+            <div><dt>Regret (final − global)</dt><dd id="addressed-regret">—</dd></div>
+            <div><dt>Escapes used</dt><dd id="addressed-escapes">0</dd></div>
+          </dl>
+        </div>
+      </div>
+      <p id="status-line" class="status-line" role="status" aria-live="polite">
+        Ready. Press Play, or Step to walk the route one cell at a time.
+      </p>
+    </div>
+  </section>
+
+  <section class="controls" aria-labelledby="controls-heading">
+    <h2 id="controls-heading">Controls</h2>
+
+    <div class="control-grid">
+      <div class="control">
+        <label for="declination">Declination (bearing bias): <output id="declination-output" for="declination">0°</output></label>
+        <input type="range" id="declination" min="-60" max="60" step="1" value="0"
+          aria-describedby="declination-help">
+        <p id="declination-help" class="help">Rotates every perceived bearing by this many degrees. Try 15°, 30°, then 60° and watch the route bend away from downhill — in this simulation declination mainly costs extra steps and detours; a bent route can occasionally dodge a trap, which is measured here, not assumed.</p>
+      </div>
+
+      <div class="control">
+        <label for="wells">Wells (1 deep global + shallower local wells): <output id="wells-output" for="wells">6</output></label>
+        <input type="range" id="wells" min="1" max="14" step="1" value="6"
+          aria-describedby="wells-help">
+        <p id="wells-help" class="help">More wells means more local minima — more traps where every neighbour looks worse than staying put.</p>
+      </div>
+
+      <div class="control">
+        <label for="seed">Terrain seed</label>
+        <input type="number" id="seed" value="1" min="0" max="999999" step="1"
+          aria-describedby="seed-help">
+        <p id="seed-help" class="help">Same seed, same terrain and same route. Change it (or press New terrain) for a different landscape.</p>
+      </div>
+
+      <fieldset class="control">
+        <legend>Router mode (addressed vs compass toggle)</legend>
+        <label><input type="radio" name="mode" id="mode-compass" value="compass" checked> Compass only — follows the signal, destination unknown</label>
+        <label><input type="radio" name="mode" id="mode-addressed" value="addressed"> Addressed only — knows the destination cell, shortest path</label>
+        <label><input type="radio" name="mode" id="mode-both" value="both"> Both — compare compass (solid) against addressed (dashed)</label>
+      </fieldset>
+
+      <div class="control checks">
+        <label><input type="checkbox" id="shift"> Shift gradient mid-route (global well moves; compass re-reads the signal, addressed keeps the old address)</label>
+        <label><input type="checkbox" id="escape"> Allow escapes from local minima (bounded uphill walk, at most 3)</label>
+      </div>
+    </div>
+
+    <div class="buttons">
+      <button type="button" id="play">Play</button>
+      <button type="button" id="step">Step</button>
+      <button type="button" id="run-end">Run to end</button>
+      <button type="button" id="reset">Reset route</button>
+      <button type="button" id="new-terrain">New terrain</button>
+    </div>
+    <p class="help keyboard-help">
+      Keyboard: <kbd>Space</kbd> play / pause, <kbd>S</kbd> step, <kbd>R</kbd> reset,
+      <kbd>N</kbd> new terrain (when focus is not in a control). All controls are
+      reachable with <kbd>Tab</kbd> and operable with the arrow keys.
+      If your system prefers reduced motion, Play jumps straight to the finished
+      route instead of animating, and Step still walks one cell at a time.
+    </p>
+  </section>
+
+  <section class="explainer" aria-labelledby="how-heading">
+    <h2 id="how-heading">How to read this</h2>
+    <ul>
+      <li><strong>Compass routing</strong> estimates the downhill bearing from the eight neighbouring cells, rotates it by the declination, and steps to the unvisited neighbour most aligned with that perceived bearing. It stops at a cell with no better neighbour: <em>success</em> if that cell is the global minimum (or within 2.5 value units of it), otherwise <em>trapped</em> in a local minimum.</li>
+      <li><strong>Addressed routing</strong> is the baseline that knows the destination cell and takes a Manhattan shortest path, ignoring the signal entirely. It should win when the destination is known and static — that is the honest comparison. When the gradient shifts mid-route, its address is stale and it walks to the old cell.</li>
+      <li><strong>Regret</strong> is final value minus global value: zero is perfect, larger is worse. Status is always given in words, never by colour alone.</li>
+      <li><strong>Honest limits:</strong> this is a small seeded simulation (36 × 36 grid), not a network measurement. A spoofed signal is a false north — whoever controls the gradient controls where compass routers go. The Python core and benchmark in the repository are the authoritative numbers; this page mirrors their rules at smaller scale and is not byte-identical to them.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <p>Compass Protocol — simulation / research example. Self-contained page: no external resources, no tracking, works offline.</p>
+</footer>
+
+<script src="compass.js"></script>
+</body>
+</html>
