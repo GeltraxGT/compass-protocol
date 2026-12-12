@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Compass Protocol CLI (simulation).
+
+Subcommands:
+    compass demo   compass vs addressed on one seeded terrain
+    compass route  a single compass route
+    compass bench  run the benchmark, write bench/results.json
+
+Exit codes: 0 ok, 2 usage error or missing core, 1 runtime error.
+If the core simulation is absent, demo/route/bench refuse with exit
+code 2 and a clear message; output is never fabricated. A trapped
+route is a result, not a CLI error, and exits 0.
+
+Python 3.10+ standard library only.
+"""
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_RESULTS = ROOT / "bench" / "results.json"
+LABEL = "Simulation: synthetic seeded terrain, not a real network."
+
+
+def _load_core():
+    """Import and return (compass.core, compass.sim).
+
+    Raises ImportError if the core simulation is absent or broken.
+    """
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from compass import core, sim
+
+    return core, sim
+
+
+def _is_missing_core(exc):
+    name = getattr(exc, "name", None) or ""
+    return isinstance(exc, ModuleNotFoundError) and (
+        name == "compass" or name.startswith("compass.")
+    )
+
+
+def _missing_core_message(exc):
+    return (
+        "error: compass core simulation is not available "
+        f"({exc}); refusing to fabricate output. "
+        "Merge the core slice first, then re-run."
+    )
+
+
+def _parse_start(text):
+    try:
+        x_text, y_text = text.split(",", 1)
+        return int(x_text), int(y_text)
+    except (ValueError, AttributeError):
+        raise argparse.ArgumentTypeError(
+            f"start must be X,Y with integer coordinates, got {text!r}"
+        )
+
+
+def _terrain_size(terrain):
+    width = getattr(terrain, "width", None)
+    height = getattr(terrain, "height", None)
+    return width, height
+
+
+def _scan_cells(terrain):
+    """Yield (value, (x, y)) for every cell, via the documented API."""
+    width, height = _terrain_size(terrain)
+    if width is None or height is None:
+        return
+    for y in range(height):
+        for x in range(width):
+            yield terrain.value(x, y), (x, y)
+
+
+def _best_cell(terrain):
+    """Global-minimum cell: documented attribute if present, else scan."""
+    for attr in ("global_min_cell", "global_minimum_cell", "global_min"):
+        cell = getattr(terrain, attr, None)
+        if isinstance(cell, (tuple, list)) and len(cell) == 2:
+            return tuple(cell)
+    best = None
+    for value, cell in _scan_cells(terrain):
+        if best is None or value < best[0]:
+            best = (value, cell)
+    return best[1] if best else None
+
+
+def _default_start(terrain):
+    """Deterministic start: the corner with the worst (highest) signal."""
+    width, height = _terrain_size(terrain)
+    if width is None or height is None:
+        return (0, 0)
+    corners = [(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)]
+    return max(corners, key=lambda cell: terrain.value(*cell))
+
+
+def _describe(name, result):
+    success = getattr(result, "success", None)
+    trapped = getattr(result, "trapped", None)
+    if success:
+        status = "success"
+    elif trapped:
+        status = "trapped at a local minimum"
+    else:
+        status = "did not reach the global minimum"
+    lines = [
+        f"{name}: {status}",
+        f"  steps={getattr(result, 'steps', '?')} "
+        f"escapes={getattr(result, 'escapes', '?')} "
+        f"final_value={getattr(result, 'final_value', '?')} "
+        f"global_value={getattr(result, 'global_value', '?')} "
+        f"regret={getattr(result, 'regret', '?')}",
+    ]
+    reason = getattr(result, "reason", None)
+    if reason:
+        lines.append(f"  reason: {reason}")
+    path = getattr(result, "path", None)
+    if path:
+        lines.append(f"  path: {path[0]} -> ... -> {path[-1]} "
+                     f"({len(path)} cells)")
+    return lines
+
+
+def _check_start(parser, terrain, start):
+    width, height = _terrain_size(terrain)
+    if width is not None and height is not None:
+        x, y = start
+        if not (0 <= x < width and 0 <= y < height):
+            parser.error(
+                f"start {x},{y} is outside the {width}x{height} terrain"
+            )
+
+
+def _cmd_demo(args, parser):
+    core, _sim = _load_core()
+    terrain = core.make_terrain(args.seed)
+    start = args.start if args.start is not None else _default_start(terrain)
+    _check_start(parser, terrain, start)
+    destination = _best_cell(terrain)
+
+    compass = core.CompassRouter(
+        declination_deg=args.declination, escape=args.escape, seed=args.seed
+    )
+    compass_result = compass.route(terrain, start, max_steps=args.max_steps)
+
+    print(LABEL)
+    width, height = _terrain_size(terrain)
+    print(f"Terrain: seed={args.seed} size={width}x{height} "
+          f"start={start} global_minimum={destination}")
+    for line in _describe("Compass router", compass_result):
+        print(line)
+
+    if destination is not None:
+        addressed = core.AddressedRouter()
+        addressed_result = addressed.route(
+            terrain, start, destination, max_steps=args.max_steps
+        )
+        for line in _describe("Addressed router (knows destination)",
+                              addressed_result):
+            print(line)
+    return 0
+
+
+def _cmd_route(args, parser):
+    core, _sim = _load_core()
+    terrain = core.make_terrain(args.seed)
+    start = args.start if args.start is not None else _default_start(terrain)
+    _check_start(parser, terrain, start)
+    router = core.CompassRouter(
+        declination_deg=args.declination, escape=args.escape, seed=args.seed
+    )
+    result = router.route(terrain, start, max_steps=args.max_steps)
+    print(LABEL)
+    print(f"Route: seed={args.seed} start={start} "
+          f"declination_deg={args.declination} escape={args.escape}")
+    for line in _describe("Compass router", result):
+        print(line)
+    return 0
+
+
+def _cmd_bench(args, parser):
+    _core, sim = _load_core()
+    seeds = range(args.seeds)
+    scenarios = sim.run_benchmark(seeds=seeds)
+    if not isinstance(scenarios, dict) or not scenarios:
+        print("error: benchmark returned no scenarios; writing nothing.",
+              file=sys.stderr)
+        return 1
+    payload = {
+        "simulation": True,
+        "label": "Simulation benchmark: synthetic seeded terrains, "
+                 "not a real network measurement.",
+        "generated_by": "bin/compass bench",
+        "seeds": list(seeds),
+        "scenarios": scenarios,
+    }
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(output.parent), prefix=output.name + ".", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_name, output)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    print(LABEL)
+    for name in sorted(scenarios):
+        print(f"  {name}: {scenarios[name]}")
+    print(f"Wrote {output}")
+    return 0
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="compass",
+        description="Compass Protocol simulation CLI: route by signal "
+        "gradient, not destination. Exit 0 ok, 2 usage or missing "
+        "core, 1 error.",
+    )
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    demo = sub.add_parser(
+        "demo", help="compass vs addressed on one seeded terrain")
+    demo.add_argument("--seed", type=int, default=0)
+    demo.add_argument("--start", type=_parse_start, default=None,
+                      help="start cell as X,Y (default: worst corner)")
+    demo.add_argument("--declination", type=float, default=0.0,
+                      help="declination bias in degrees")
+    demo.add_argument("--escape", action="store_true",
+                      help="allow bounded escapes from local minima")
+    demo.add_argument("--max-steps", type=int, default=500)
+
+    route = sub.add_parser("route", help="a single compass route")
+    route.add_argument("--seed", type=int, default=0)
+    route.add_argument("--start", type=_parse_start, default=None,
+                       help="start cell as X,Y (default: worst corner)")
+    route.add_argument("--declination", type=float, default=0.0,
+                       help="declination bias in degrees")
+    route.add_argument("--escape", action="store_true",
+                       help="allow bounded escapes from local minima")
+    route.add_argument("--max-steps", type=int, default=500)
+
+    bench = sub.add_parser(
+        "bench", help="run the benchmark and write bench/results.json")
+    bench.add_argument("--seeds", type=int, default=20,
+                       help="number of seeds, starting at 0 (default: 20)")
+    bench.add_argument("--output", default=str(DEFAULT_RESULTS),
+                       help="where to write results JSON "
+                       "(default: bench/results.json)")
+    return parser
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_usage(sys.stderr)
+        print("error: a subcommand is required: demo, bench, or route",
+              file=sys.stderr)
+        return 2
+    if getattr(args, "max_steps", 1) < 1:
+        parser.error("--max-steps must be at least 1")
+    if getattr(args, "seeds", 1) < 1:
+        parser.error("--seeds must be at least 1")
+
+    handler = {"demo": _cmd_demo, "route": _cmd_route,
+               "bench": _cmd_bench}[args.command]
+    try:
+        return handler(args, parser)
+    except ImportError as exc:
+        if _is_missing_core(exc):
+            print(_missing_core_message(exc), file=sys.stderr)
+            return 2
+        print(f"error: could not import compass core: {exc}",
+              file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
